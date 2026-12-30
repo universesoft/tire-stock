@@ -208,7 +208,7 @@ main{padding:20px 0 48px;display:grid;gap:18px}
     <div class="ptot" id="pTotal"></div>
     <div id="pClients"></div>
     <h2 style="font-size:18px;margin:20px 0 6px" id="pDetailH">이번 달 내역</h2>
-    <table class="stack cmp"><thead><tr><th>날짜</th><th>거래처</th><th>금액</th><th>관리</th></tr></thead><tbody id="pRows"></tbody></table>
+    <table class="stack"><thead><tr><th>날짜</th><th>거래처</th><th>금액</th><th>관리</th></tr></thead><tbody id="pRows"></tbody></table>
   </section>
 </main>
 <main class="wrap" id="pIn">
@@ -243,27 +243,14 @@ tr.hl td{background:light-dark(#fff6c7,#3a3412)}
 .none{color:var(--mut);padding:24px 8px;text-align:center}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .tools .main{background:var(--road);color:#fff;border-color:var(--road)}
-.dnav{display:flex;align-items:center;gap:8px;margin-bottom:6px}
-.dnav button{flex:0 0 48px;padding:0}.dnav button:disabled{opacity:.35;cursor:default}
-#day{flex:1 1 auto;max-width:240px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink);font-weight:700;text-align:center}
-@media(max-width:600px){#day{max-width:none}
-.cmp tr{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;padding-block:7px}
-.cmp tr::after{content:"";flex-basis:100%;order:3}
-.cmp td{display:block;padding:0;order:4;font-size:13px;color:var(--mut);overflow-wrap:anywhere}
-.cmp td::before{display:none}
-.cmp td.nil,.cmp.oneday td.dt{display:none}
-.cmp td.sz2,.cmp td.num{order:1;font-size:17px;color:var(--ink)}
-.cmp td.ac{order:2;margin-left:auto}.cmp .act{flex-wrap:nowrap}
-.cmp td.none{flex:1;font-size:14px;padding:20px 0}}
 #toolMsg{font-size:14px;color:var(--mut);margin:8px 0 0;min-height:1.2em}
 </style>
   <section class="panel">
     <div class="listhead">
       <h2>재고 목록 <span id="cnt" style="font-family:'Noto Sans KR';font-size:15px;color:var(--mut)"></span></h2>
-      <input id="q" type="search" placeholder="전체 날짜에서 검색 (사이즈, 브랜드 등)" aria-label="전체 날짜에서 검색">
+      <input id="q" type="search" placeholder="사이즈·브랜드·매입처·날짜·특이사항 검색" aria-label="목록 검색">
     </div>
-    <div class="dnav" id="dnav"><button type="button" id="dPrev" aria-label="이전 입고 날짜">◀</button><input type="date" id="day" aria-label="볼 날짜"><button type="button" id="dNext" aria-label="다음 입고 날짜">▶</button></div>
-    <table class="stack cmp" id="stockTbl">
+    <table class="stack">
       <thead><tr><th>날짜</th><th>매입처</th><th>브랜드</th><th>사이즈</th><th>갯수</th><th>특이사항</th><th>관리</th></tr></thead>
       <tbody id="rows"><tr><td colspan="7" class="none">불러오는 중…</td></tr></tbody>
     </table>
@@ -295,9 +282,9 @@ const sizeKey=s=>{const p=(String(s).match(/\d+(\.\d+)?/g)||[]).map(Number);retu
 const sizeCmp=(a,b)=>{const x=sizeKey(a),y=sizeKey(b);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]??-1)-(y[i]??-1);if(d)return d}return a.localeCompare(b,'ko',{numeric:true})};
 const sgn=it=>it.type==='out'?-(+it.qty||0):(+it.qty||0);
 const byAge=(a,b)=>(a.createdAt||0)-(b.createdAt||0);
-const PAGE=20;let day='',limit=PAGE,stockBy={},sortByQty=false,db=null,items=[],editId=null,lastDeleted=null,toastT=null,dl=null,loaded=false;
+const PAGE=20;let limit=PAGE,stockBy={},sortByQty=false,db=null,items=[],editId=null,lastDeleted=null,toastT=null,dl=null,loaded=false;
 const status=(t,c)=>{const s=$('status');s.textContent=t;s.className=c||''};
-let undoFn=null,dayPrev='',dayNext='';
+let undoFn=null;
 const toast=(t,fn)=>{undoFn=fn||null;if(typeof memoUndo!=='undefined'&&!/메모/.test(t))memoUndo=null;$('toastTxt').textContent=t;$('toast').style.display='flex';clearTimeout(toastT);toastT=setTimeout(()=>{$('toast').style.display='none'},8000)};
 function suggest(inp,getList){
   const w=document.createElement('span');w.className='sgw';inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
@@ -333,23 +320,16 @@ function render(){
   $('brList').innerHTML=[...new Set(items.map(i=>i.brand).filter(Boolean))].map(s=>`<option value="${esc(s)}">`).join('');
   $('supList').innerHTML=[...new Set(items.map(i=>i.supplier).filter(Boolean))].map(s=>`<option value="${esc(s)}">`).join('');
   const q=$('q').value.trim().toLowerCase();
-  const ins=items.filter(it=>it.type!=='out');
-  const days=[...new Set(ins.map(it=>it.date).filter(Boolean))].sort();
-  const cur=day||days[days.length-1]||today();
-  $('dnav').hidden=!!q;$('stockTbl').classList.toggle('oneday',!q);
-  if($('day').value!==cur&&document.activeElement!==$('day'))$('day').value=cur;
-  dayPrev=days.filter(d=>d<cur).pop()||'';dayNext=days.find(d=>d>cur)||'';
-  $('dPrev').disabled=!dayPrev;$('dNext').disabled=!dayNext;
-  const list=ins.sort(byAge).reverse().filter(it=>!q?it.date===cur:[it.date,it.supplier,it.brand,it.size,it.note].join(' ').toLowerCase().includes(q));
-  $('cnt').textContent=`${list.length}건, ${list.reduce((s,i)=>s+(+i.qty||0),0)}개`;
+  const list=items.filter(it=>it.type!=='out').sort(byAge).reverse().filter(it=>!q||[it.date,it.supplier,it.brand,it.size,it.note].join(' ').toLowerCase().includes(q));
+  $('cnt').textContent=`${list.length}건`;
   const page=list.slice(0,limit),rest=list.length-page.length;
   $('moreBtn').style.display=rest>0?'block':'none';$('moreBtn').textContent=`이전 내역 ${Math.min(PAGE,rest)}건 더 보기 (남은 ${rest}건)`;
   if(!loaded)return;
   $('rows').innerHTML=list.length?page.map(it=>`<tr${it.id===editId?' class="hl"':''}>
-    <td class="dt">${esc(it.date)||'-'}</td><td${it.supplier?'':' class="nil"'}>${esc(it.supplier)||'-'}</td><td${it.brand?'':' class="nil"'}>${esc(it.brand)||'-'}</td><td class="sz2">${esc(it.size)}</td>
-    <td class="num">${esc(it.qty)}개</td><td${it.note?'':' class="nil"'}>${esc(it.note)||'-'}</td>
-    <td class="ac"><div class="act"><button type="button" data-ed="${esc(it.id)}">수정</button><button type="button" class="del" data-del="${esc(it.id)}">삭제</button></div></td></tr>`).join('')
-    :`<tr><td colspan="7" class="none">${q?'검색 결과가 없습니다.':ins.length?'이 날짜에는 남은 입고 내역이 없습니다.':'아직 입력된 재고가 없습니다.'}</td></tr>`;
+    <td>${esc(it.date)||'-'}</td><td>${esc(it.supplier)||'-'}</td><td>${esc(it.brand)||'-'}</td><td class="sz2">${esc(it.size)}</td>
+    <td class="num">${esc(it.qty)}개</td><td>${esc(it.note)||'-'}</td>
+    <td><div class="act"><button type="button" data-ed="${esc(it.id)}">수정</button><button type="button" class="del" data-del="${esc(it.id)}">삭제</button></div></td></tr>`).join('')
+    :`<tr><td colspan="7" class="none">${q?'검색 결과가 없습니다.':'아직 입력된 재고가 없습니다.'}</td></tr>`;
 }
 
 async function ensureDb(msgEl){
@@ -372,9 +352,8 @@ $('f').addEventListener('submit',async e=>{
   const data={date:$('date').value||today(),supplier:$('supplier').value.trim(),brand:$('brand').value.trim(),size,qty,note:$('note').value.trim()};
   const btn=$('submitBtn');btn.disabled=true;
   try{
-    if(editId){await db.doc('stock/'+editId).update({...data,updatedAt:Date.now()});day=data.date;limit=PAGE;resetForm()}
+    if(editId){await db.doc('stock/'+editId).update({...data,updatedAt:Date.now()});resetForm()}
     else{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);await db.doc('stock/'+id).set({...data,createdAt:Date.now()});
-      day=data.date;limit=PAGE;$('q').value='';render();
       $('note').value='';$('qty').value='2';$('size').focus()}
   }catch(err){$('formMsg').textContent='저장하지 못했습니다. 편집 권한이 있는지 확인해 주세요.'}
   finally{btn.disabled=false}
@@ -383,10 +362,6 @@ $('f').addEventListener('submit',async e=>{
 
 $('cancelEdit').addEventListener('click',resetForm);
 $('q').addEventListener('input',()=>{limit=PAGE;render()});
-const goDay=d=>{if(!d)return;day=d;limit=PAGE;$('day').value=d;render()};
-$('dPrev').addEventListener('click',()=>goDay(dayPrev));
-$('dNext').addEventListener('click',()=>goDay(dayNext));
-$('day').addEventListener('change',e=>goDay(e.target.value));
 $('moreBtn').addEventListener('click',()=>{limit+=PAGE;render()});
 $('bq').addEventListener('input',render);
 const openB=()=>{$('ov').classList.add('open');render();$('bq').focus()};
@@ -396,7 +371,7 @@ $('ov').addEventListener('click',e=>{if(e.target===$('ov'))closeB()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('ov').classList.contains('open'))closeB()});
 $('sortBtn').addEventListener('click',()=>{sortByQty=!sortByQty;$('sortBtn').textContent=sortByQty?'사이즈 순':'많은 순';render()});
 $('sizes').addEventListener('click',e=>{
-  const b=e.target.closest('[data-size]');if(!b)return;if(location.hash==='#sell')location.hash='#in';$('q').value=b.dataset.size;limit=PAGE;closeB();render();document.querySelector('#pIn .listhead').scrollIntoView({behavior:'smooth',block:'start'})});
+  const b=e.target.closest('[data-size]');if(!b)return;if(location.hash==='#sell')location.hash='#in';$('q').value=b.dataset.size;limit=PAGE;closeB();render();document.querySelector('.listhead').scrollIntoView({behavior:'smooth',block:'start'})});
 
 async function sell(k,inp){
   const m=$('sellMsg');m.textContent='';const cur=stockBy[k]||0,qty=parseInt(inp.value,10);
@@ -434,7 +409,7 @@ function renderPays(){
   const hl=payEdit;
   const rows=mon.filter(p=>!payClient||(p.client||'(거래처 없음)')===payClient).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0));
   $('pDetailH').textContent=payClient?`${payClient} 내역 (다시 누르면 전체)`:'이번 달 내역';
-  $('pRows').innerHTML=rows.length?rows.map(p=>`<tr${p.id===hl?' class="hl"':''}><td>${esc(p.date)}</td><td class="sz2" style="white-space:normal">${esc(p.client)}</td><td class="num">${won(p.amount)}</td><td class="ac"><div class="act"><button type="button" data-ped="${esc(p.id)}">수정</button><button type="button" class="del" data-pdel="${esc(p.id)}">삭제</button></div></td></tr>`).join(''):'<tr><td colspan="4" class="none">기록이 없습니다.</td></tr>';
+  $('pRows').innerHTML=rows.length?rows.map(p=>`<tr${p.id===hl?' class="hl"':''}><td>${esc(p.date)}</td><td>${esc(p.client)}</td><td class="num">${won(p.amount)}</td><td><div class="act"><button type="button" data-ped="${esc(p.id)}">수정</button><button type="button" class="del" data-pdel="${esc(p.id)}">삭제</button></div></td></tr>`).join(''):'<tr><td colspan="4" class="none">기록이 없습니다.</td></tr>';
 }
 function renderClients(){$('clList').innerHTML=[...new Set(pays.map(p=>p.client).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko')).map(c=>`<option value="${esc(c)}">`).join('')}
 function resetPay(){payEdit=null;$('pTitle').textContent='납품 기록';$('pBtn').textContent='＋ 기록';$('pCancel').style.display='none';$('payPanel').classList.remove('editing');$('pamt').value='';$('pdate').value=today();renderPays()}
